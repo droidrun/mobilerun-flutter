@@ -76,6 +76,47 @@ Future<void> mount(
   await tester.pump();
 }
 
+Future<ValueNotifier<String?>> mountState(
+  WidgetTester tester,
+  Harness h, {
+  String? initial = 'stopped',
+  Future<void> Function()? onResume,
+  bool showResumeButton = true,
+  bool showNavigation = true,
+  StreamLabels labels = const StreamLabels(),
+}) async {
+  final state = ValueNotifier<String?>(initial);
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    await closeSession(tester, h.session);
+    state.dispose();
+  });
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 400,
+          height: 500,
+          child: ValueListenableBuilder<String?>(
+            valueListenable: state,
+            builder: (_, value, _) => DeviceStream(
+              session: h.session,
+              deviceState: value,
+              onResume: onResume,
+              showResumeButton: showResumeButton,
+              showNavigation: showNavigation,
+              labels: labels,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.runAsync(pump);
+  await tester.pump();
+  return state;
+}
+
 Future<void> exhaust(WidgetTester tester, Harness h) async {
   h.connector.failWith = StateError('offline');
   await tester.runAsync(() async {
@@ -258,6 +299,141 @@ void main() {
     await tester.pump();
     expect(find.text('Lost the phone'), findsNothing);
     expect(find.text('reconnecting (2/6)'), findsOneWidget);
+  });
+
+  testWidgets('showNavigation false omits the bar', (tester) async {
+    final h = Harness();
+    await mountState(tester, h, initial: null, showNavigation: false);
+    expect(find.byType(StreamNavigationBar), findsNothing);
+    expect(find.bySemanticsLabel('Back'), findsNothing);
+  });
+
+  testWidgets('stopped shows Play and pill, no video, navigation or input', (
+    tester,
+  ) async {
+    final h = Harness();
+    await tester.runAsync(h.connect);
+    await mountState(tester, h, onResume: () async {});
+    expect(find.bySemanticsLabel('Resume device'), findsOneWidget);
+    expect(find.text('Device stopped'), findsOneWidget);
+    expect(find.byType(DeviceStreamView), findsNothing);
+    expect(find.byType(StreamNavigationBar), findsNothing);
+    expect(find.byType(StreamStatusPill), findsNothing);
+    expect(h.session.closed.value, isFalse);
+  });
+
+  testWidgets('Play calls onResume once and shows Starting', (tester) async {
+    final h = Harness();
+    final pending = Completer<void>();
+    var calls = 0;
+    await mountState(
+      tester,
+      h,
+      onResume: () {
+        calls++;
+        return pending.future;
+      },
+    );
+    await tester.tap(find.bySemanticsLabel('Resume device'));
+    await tester.pump();
+    expect(calls, 1);
+    expect(find.bySemanticsLabel('Resume device'), findsNothing);
+    expect(find.text('Starting'), findsOneWidget);
+    expect(find.text('Device stopped'), findsNothing);
+    pending.complete();
+    await tester.pump();
+    expect(calls, 1);
+    expect(find.text('Starting'), findsOneWidget);
+  });
+
+  testWidgets('a failing onResume brings Play back and can run again', (
+    tester,
+  ) async {
+    final h = Harness();
+    var calls = 0;
+    await mountState(
+      tester,
+      h,
+      onResume: () async {
+        calls++;
+        throw StateError('refused');
+      },
+    );
+    await tester.tap(find.bySemanticsLabel('Resume device'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.bySemanticsLabel('Resume device'), findsOneWidget);
+    expect(find.text('Device stopped'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Resume device'));
+    await tester.pump();
+    await tester.pump();
+    expect(calls, 2);
+  });
+
+  testWidgets('a late failure after the stopped view is gone is ignored', (
+    tester,
+  ) async {
+    final h = Harness();
+    final pending = Completer<void>();
+    final state = await mountState(tester, h, onResume: () => pending.future);
+    await tester.tap(find.bySemanticsLabel('Resume device'));
+    await tester.pump();
+    state.value = 'ready';
+    await tester.pump();
+    expect(find.text('Starting'), findsNothing);
+    pending.completeError(StateError('late'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('leaving stopped shows the stream again', (tester) async {
+    final h = Harness();
+    final state = await mountState(tester, h, onResume: () async {});
+    expect(find.byType(DeviceStreamView), findsNothing);
+    state.value = 'ready';
+    await tester.pump();
+    expect(find.byType(DeviceStreamView), findsOneWidget);
+    expect(find.text('Device stopped'), findsNothing);
+    expect(find.bySemanticsLabel('Back'), findsOneWidget);
+  });
+
+  testWidgets(
+    'showResumeButton false and missing onResume show the pill only',
+    (tester) async {
+      final h = Harness();
+      await mountState(
+        tester,
+        h,
+        onResume: () async {},
+        showResumeButton: false,
+      );
+      expect(find.text('Device stopped'), findsOneWidget);
+      expect(find.bySemanticsLabel('Resume device'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      final g = Harness();
+      await mountState(tester, g);
+      expect(find.text('Device stopped'), findsOneWidget);
+      expect(find.bySemanticsLabel('Resume device'), findsNothing);
+    },
+  );
+
+  testWidgets('stopped labels are overridable', (tester) async {
+    final h = Harness();
+    final pending = Completer<void>();
+    await mountState(
+      tester,
+      h,
+      onResume: () => pending.future,
+      labels: const StreamLabels(
+        resume: 'Fortsetzen',
+        stopped: 'Gestoppt',
+        starting: 'Startet',
+      ),
+    );
+    expect(find.text('Gestoppt'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Fortsetzen'));
+    await tester.pump();
+    expect(find.text('Startet'), findsOneWidget);
   });
 
   testWidgets('connected keeps video, navigation sends exact DOWN/UP pairs', (

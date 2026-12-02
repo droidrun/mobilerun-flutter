@@ -22,6 +22,9 @@ final class StreamLabels {
     this.publishPermissionDenied = 'Microphone or camera permission denied',
     this.publishNotAllowed = 'Publishing is not allowed',
     this.publishFailed = 'Could not publish inputs',
+    this.resume = 'Resume device',
+    this.stopped = 'Device stopped',
+    this.starting = 'Starting',
   });
 
   /// connecting label.
@@ -75,6 +78,15 @@ final class StreamLabels {
   /// Could not publish inputs.
   final String publishFailed;
 
+  /// Accessible label of the Play button on a stopped device.
+  final String resume;
+
+  /// Pill text while the device is stopped.
+  final String stopped;
+
+  /// Pill text while a stopped device is being resumed.
+  final String starting;
+
   /// Returns a copy with selected labels replaced.
   StreamLabels copyWith({
     String? connecting,
@@ -94,6 +106,9 @@ final class StreamLabels {
     String? publishPermissionDenied,
     String? publishNotAllowed,
     String? publishFailed,
+    String? resume,
+    String? stopped,
+    String? starting,
   }) => StreamLabels(
     connecting: connecting ?? this.connecting,
     reconnecting: reconnecting ?? this.reconnecting,
@@ -113,6 +128,9 @@ final class StreamLabels {
         publishPermissionDenied ?? this.publishPermissionDenied,
     publishNotAllowed: publishNotAllowed ?? this.publishNotAllowed,
     publishFailed: publishFailed ?? this.publishFailed,
+    resume: resume ?? this.resume,
+    stopped: stopped ?? this.stopped,
+    starting: starting ?? this.starting,
   );
   @override
   bool operator ==(Object other) =>
@@ -134,7 +152,10 @@ final class StreamLabels {
           other.publishStarting == publishStarting &&
           other.publishPermissionDenied == publishPermissionDenied &&
           other.publishNotAllowed == publishNotAllowed &&
-          other.publishFailed == publishFailed;
+          other.publishFailed == publishFailed &&
+          other.resume == resume &&
+          other.stopped == stopped &&
+          other.starting == starting;
 
   @override
   int get hashCode => Object.hashAll([
@@ -155,5 +176,8 @@ final class StreamLabels {
     publishPermissionDenied,
     publishNotAllowed,
     publishFailed,
+    resume,
+    stopped,
+    starting,
   ]);
 }

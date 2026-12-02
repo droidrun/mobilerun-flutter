@@ -10,6 +10,7 @@ import '../core/reconnect_policy.dart';
 import '../core/stream_error.dart';
 import '../core/stream_status.dart';
 import '../widgets/device_stream_view.dart';
+import 'device_stopped.dart';
 import 'stream_button.dart';
 import 'stream_publish_pill.dart';
 import 'stream_labels.dart';
@@ -137,6 +138,19 @@ Widget defaultStreamUnavailable(
   );
 }
 
+// Fixed like the Cloud phone screen: dark whatever StreamTheme says.
+const _navBackground = Color(0xF2000000);
+const _navButtonSize = 28.0;
+final _navButtonStyle = ButtonStyle(
+  shape: const WidgetStatePropertyAll(CircleBorder()),
+  foregroundColor: WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.disabled)
+        ? const Color(0x4DFFFFFF)
+        : const Color(0x8CFFFFFF),
+  ),
+  overlayColor: const WidgetStatePropertyAll(Color(0x1AFFFFFF)),
+);
+
 /// Native Back/Home/Recent bar. The device service decides actual permissions.
 class StreamNavigationBar extends StatelessWidget {
   /// Creates the bar from a single state object.
@@ -146,30 +160,31 @@ class StreamNavigationBar extends StatelessWidget {
   final StreamNavigationState state;
   @override
   Widget build(BuildContext context) {
-    final t = StreamTheme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: t.background,
-        border: Border(top: BorderSide(color: t.border)),
-      ),
-      child: SizedBox(
-        height: 40,
+    return ColoredBox(
+      color: _navBackground,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             for (final item in [
               (SystemKey.back, Icons.chevron_left, state.labels.back),
-              (SystemKey.home, Icons.home_outlined, state.labels.home),
-              (SystemKey.recent, Icons.grid_view, state.labels.recent),
+              (SystemKey.home, Icons.circle_outlined, state.labels.home),
+              (SystemKey.recent, Icons.crop_square, state.labels.recent),
             ])
-              Expanded(
-                child: StreamButton(
-                  label: item.$3,
-                  icon: item.$2,
-                  ghost: true,
-                  onPressed: state.canControl
-                      ? () => state.onAction(item.$1)
-                      : null,
+              IconButton(
+                tooltip: item.$3,
+                icon: Icon(item.$2),
+                iconSize: 14,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: _navButtonSize,
+                  height: _navButtonSize,
                 ),
+                style: _navButtonStyle,
+                onPressed: state.canControl
+                    ? () => state.onAction(item.$1)
+                    : null,
               ),
           ],
         ),
@@ -195,6 +210,10 @@ class DeviceStream extends StatefulWidget {
     this.navigationBuilder = defaultStreamNavigation,
     this.connectivity,
     this.observeLifecycle = true,
+    this.deviceState,
+    this.onResume,
+    this.showNavigation = true,
+    this.showResumeButton = true,
   });
 
   /// Session supplying video and state.
@@ -229,6 +248,19 @@ class DeviceStream extends StatefulWidget {
 
   /// Uses the lifecycle adapter by default; disable when the app already owns it.
   final bool observeLifecycle;
+
+  /// Device state reported by the API. `'stopped'` shows a stopped screen instead of video.
+  final String? deviceState;
+
+  /// Called when the user taps Play on a stopped device; the host resumes the device.
+  /// The pill reads "Starting" until [deviceState] changes or this throws.
+  final Future<void> Function()? onResume;
+
+  /// Shows the Back/Home/Recent bar under the video.
+  final bool showNavigation;
+
+  /// Shows the Play button on a stopped device when [onResume] is given.
+  final bool showResumeButton;
   @override
   State<DeviceStream> createState() => _DeviceStreamState();
 }
@@ -283,6 +315,14 @@ class _DeviceStreamState extends State<DeviceStream> {
           widget.session.lastError,
         ]),
         builder: (context, _) {
+          if (widget.deviceState == deviceStateStopped) {
+            return DeviceStopped(
+              deviceState: widget.deviceState,
+              labels: widget.labels,
+              onResume: widget.onResume,
+              showResumeButton: widget.showResumeButton,
+            );
+          }
           final status = widget.session.status.value;
           final unavailable = status is StreamUnavailable;
           final canControl =
@@ -330,16 +370,17 @@ class _DeviceStreamState extends State<DeviceStream> {
                     ],
                   ),
                 ),
-                widget.navigationBuilder(
-                  context,
-                  StreamNavigationState(
-                    canControl: canControl,
-                    labels: widget.labels,
-                    onAction: (key) {
-                      if (canControl) controller.sendSystemKey(key);
-                    },
+                if (widget.showNavigation)
+                  widget.navigationBuilder(
+                    context,
+                    StreamNavigationState(
+                      canControl: canControl,
+                      labels: widget.labels,
+                      onAction: (key) {
+                        if (canControl) controller.sendSystemKey(key);
+                      },
+                    ),
                   ),
-                ),
               ],
             ),
           );
