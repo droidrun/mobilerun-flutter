@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import 'stream_labels.dart';
+import 'stream_theme.dart';
 
 /// The API state value which shows the stopped screen.
 const deviceStateStopped = 'stopped';
@@ -139,7 +140,7 @@ class _DeviceStoppedState extends State<DeviceStopped> {
             Flexible(
               child: Text(
                 label,
-                style: const TextStyle(
+                style: StreamTheme.of(context).typography.copyWith(
                   inherit: false,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,

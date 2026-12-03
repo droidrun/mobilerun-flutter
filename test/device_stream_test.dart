@@ -10,7 +10,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart'
     show MediaStream, RTCVideoView;
 import 'package:mobilerun_flutter/mobilerun_flutter.dart';
 import 'package:mobilerun_flutter/src/core/stream_transports.dart'
-    show ChannelState, VideoStats;
+    show ChannelState, PeerState, VideoStats;
 import 'package:mobilerun_flutter/src/protocol/control_messages.dart';
 import 'package:mobilerun_flutter/src/webrtc/webrtc_initializer.dart';
 
@@ -710,6 +710,106 @@ void main() {
     expect(enabled(), isFalse);
     gate.complete();
     await tester.runAsync(pump);
+  });
+
+  testWidgets('navigation is off while the stream is not live', (tester) async {
+    final h = Harness();
+    await disposeSessions(tester, [h]);
+    await tester.runAsync(h.connect);
+    await mount(tester, h);
+    bool enabled() => tester
+        .widget<StreamNavigationBar>(find.byType(StreamNavigationBar))
+        .state
+        .canControl;
+    expect(enabled(), isTrue);
+    // The channel stays open while the peer drops and the session waits to reconnect.
+    h.peer.emitState(PeerState.disconnected);
+    await tester.runAsync(pump);
+    await tester.pump();
+    expect(h.session.controlOpen.value, isTrue);
+    expect(h.session.status.value, isNot(isA<StreamConnected>()));
+    expect(enabled(), isFalse);
+    h.peer.emitState(PeerState.connected);
+    await tester.runAsync(pump);
+    await tester.pump();
+    expect(h.session.status.value, isA<StreamConnected>());
+    expect(enabled(), isTrue);
+  });
+
+  testWidgets('a row taller at the fitted width keeps video and row inside', (
+    tester,
+  ) async {
+    final h = Harness();
+    await disposeSessions(tester, [h]);
+    await connectWithFrame(tester, h, 360, 800);
+    await mountSized(
+      tester,
+      h,
+      width: 1000,
+      height: 800,
+      navigation: (_, _) => LayoutBuilder(
+        builder: (_, c) => SizedBox(height: c.maxWidth >= 500 ? 40 : 140),
+      ),
+    );
+    final stage = tester.getRect(find.byType(DeviceStream));
+    final video = tester.getRect(find.byType(DeviceStreamView));
+    final row = tester.getRect(find.byType(LayoutBuilder).last);
+    expect(row.height, closeTo(140, .01));
+    expect(row.top, closeTo(video.bottom, .01));
+    expect(row.width, closeTo(video.width, .01));
+    expect(video.top, greaterThanOrEqualTo(stage.top - .01));
+    expect(row.bottom, lessThanOrEqualTo(stage.bottom + .01));
+    expect(video.width / video.height, closeTo(.45, .001));
+  });
+
+  testWidgets('the default row fits a narrow fitted width and stays tappable', (
+    tester,
+  ) async {
+    final h = Harness();
+    await disposeSessions(tester, [h]);
+    await connectWithFrame(tester, h, 360, 800);
+    await mountSized(tester, h, width: 1000, height: 240);
+    expect(tester.takeException(), isNull);
+    final row = tester.getRect(find.byType(StreamNavigationBar));
+    final video = tester.getRect(find.byType(DeviceStreamView));
+    expect(row.width, closeTo(video.width, .01));
+    expect(
+      row.bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(DeviceStream)).bottom + .01),
+    );
+    h.peer.controlChannel.sent.clear();
+    for (final label in ['Back', 'Home', 'Recent']) {
+      final box = tester.getRect(find.bySemanticsLabel(label));
+      expect(row.contains(box.center), isTrue);
+      expect(
+        row.left <= box.left + .01 && box.right <= row.right + .01,
+        isTrue,
+      );
+      await tester.tapAt(box.center);
+    }
+    expect(h.peer.controlChannel.sent, hasLength(6));
+  });
+
+  testWidgets('the stopped pill takes the theme typography', (tester) async {
+    final h = Harness();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StreamTheme(
+          tokens: const StreamTokens(
+            typography: TextStyle(fontSize: 14, fontFamily: 'ThemeFont'),
+          ),
+          child: SizedBox(
+            width: 400,
+            height: 500,
+            child: DeviceStream(session: h.session, deviceState: 'stopped'),
+          ),
+        ),
+      ),
+    );
+    final text = tester.widget<Text>(find.text('Device stopped'));
+    expect(text.style!.fontFamily, 'ThemeFont');
+    await tester.pumpWidget(const SizedBox());
+    await closeSession(tester, h.session);
   });
 
   testWidgets('a late open after close leaves navigation disabled', (

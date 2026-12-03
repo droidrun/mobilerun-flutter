@@ -144,6 +144,8 @@ Widget defaultStreamUnavailable(
 // Fixed like the Cloud phone screen: dark whatever StreamTheme says.
 const _navBackground = Color(0xF2000000);
 const _navButtonSize = 28.0;
+// The default row's height: fixed, so it never depends on the fitted width.
+const _navRowHeight = 56.0;
 final _navButtonStyle = ButtonStyle(
   shape: const WidgetStatePropertyAll(CircleBorder()),
   foregroundColor: WidgetStateProperty.resolveWith(
@@ -166,30 +168,38 @@ class StreamNavigationBar extends StatelessWidget {
     return ColoredBox(
       color: _navBackground,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            for (final item in [
-              (SystemKey.back, Icons.chevron_left, state.labels.back),
-              (SystemKey.home, Icons.circle_outlined, state.labels.home),
-              (SystemKey.recent, Icons.crop_square, state.labels.recent),
-            ])
-              IconButton(
-                tooltip: item.$3,
-                icon: Icon(item.$2, semanticLabel: item.$3),
-                iconSize: 14,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: _navButtonSize,
-                  height: _navButtonSize,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SizedBox(
+          height: _navRowHeight,
+          child: Row(
+            children: [
+              for (final item in [
+                (SystemKey.back, Icons.chevron_left, state.labels.back),
+                (SystemKey.home, Icons.circle_outlined, state.labels.home),
+                (SystemKey.recent, Icons.crop_square, state.labels.recent),
+              ])
+                // The buttons share the width and scale down instead of overflowing.
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: IconButton(
+                      tooltip: item.$3,
+                      icon: Icon(item.$2, semanticLabel: item.$3),
+                      iconSize: 14,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: _navButtonSize,
+                        height: _navButtonSize,
+                      ),
+                      style: _navButtonStyle,
+                      onPressed: state.canControl
+                          ? () => state.onAction(item.$1)
+                          : null,
+                    ),
+                  ),
                 ),
-                style: _navButtonStyle,
-                onPressed: state.canControl
-                    ? () => state.onAction(item.$1)
-                    : null,
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -336,6 +346,7 @@ class _DeviceStreamState extends State<DeviceStream> {
               widget.hasControl && !unavailable && !widget.session.closed.value;
           final navEnabled = _navEnabled(
             canControl: canControl,
+            live: status is StreamConnected,
             controlOpen: widget.session.controlOpen.value,
           );
           final scope = StreamOverlayState(
@@ -397,9 +408,12 @@ class _DeviceStreamState extends State<DeviceStream> {
   }
 }
 
-// Navigation needs local control and an open control channel.
-bool _navEnabled({required bool canControl, required bool controlOpen}) =>
-    canControl && controlOpen;
+// Navigation needs local control, a live stream and an open control channel.
+bool _navEnabled({
+  required bool canControl,
+  required bool live,
+  required bool controlOpen,
+}) => canControl && live && controlOpen;
 
 // Shape of a phone until the first frame size is known.
 const _defaultFrame = VideoSize(9, 20);
@@ -472,20 +486,21 @@ class _RenderStreamStage extends RenderBox
   void performLayout() {
     final video = childForSlot(_StageSlot.video)!;
     final navigation = childForSlot(_StageSlot.navigation);
-    final navHeight = _measure(navigation);
-    final available = Size(size.width, math.max(0, size.height - navHeight));
-    final videoSize = _videoSize(available);
-    var navSize = Size.zero;
-    if (navigation != null) {
-      navigation.layout(
-        BoxConstraints.tightFor(width: videoSize.width),
-        parentUsesSize: true,
-      );
-      navSize = navigation.size;
+    // The row's height can depend on its width: fit with the height measured at
+    // full width, then once more with the height measured at the fitted width.
+    var navHeight = _layoutNavigation(navigation, size.width);
+    var videoSize = _videoSize(_below(navHeight));
+    final fittedHeight = _layoutNavigation(navigation, videoSize.width);
+    if (_fitted && fittedHeight != navHeight) {
+      navHeight = fittedHeight;
+      videoSize = _videoSize(_below(navHeight));
+      navHeight = _layoutNavigation(navigation, videoSize.width);
+    } else {
+      navHeight = fittedHeight;
     }
     video.layout(BoxConstraints.tight(videoSize));
     final top = _fitted
-        ? (size.height - videoSize.height - navSize.height) / 2
+        ? (size.height - videoSize.height - navHeight) / 2
         : 0.0;
     final left = (size.width - videoSize.width) / 2;
     (video.parentData! as BoxParentData).offset = Offset(left, top);
@@ -495,11 +510,14 @@ class _RenderStreamStage extends RenderBox
     );
   }
 
-  // The navigation slot's own height at full width is the height budget.
-  double _measure(RenderBox? navigation) {
+  Size _below(double navHeight) =>
+      Size(size.width, math.max(0, size.height - navHeight));
+
+  // Lays the row out at [width] (loose height) and returns its height.
+  double _layoutNavigation(RenderBox? navigation, double width) {
     if (navigation == null) return 0;
     navigation.layout(
-      BoxConstraints(maxWidth: size.width),
+      BoxConstraints(minWidth: width, maxWidth: width),
       parentUsesSize: true,
     );
     return navigation.size.height;
