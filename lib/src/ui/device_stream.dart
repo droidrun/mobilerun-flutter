@@ -174,7 +174,7 @@ class StreamNavigationBar extends StatelessWidget {
             ])
               IconButton(
                 tooltip: item.$3,
-                icon: Icon(item.$2),
+                icon: Icon(item.$2, semanticLabel: item.$3),
                 iconSize: 14,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(
