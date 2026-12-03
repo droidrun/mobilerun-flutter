@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../core/device_stream_session.dart';
 import '../core/reconnect_policy.dart';
 import '../core/stream_error.dart';
+import '../core/input/input_geometry.dart';
 import '../core/stream_status.dart';
 import '../widgets/device_stream_view.dart';
 import 'device_stopped.dart';
@@ -253,7 +256,8 @@ class DeviceStream extends StatefulWidget {
   final String? deviceState;
 
   /// Called when the user taps Play on a stopped device; the host resumes the device.
-  /// The pill reads "Starting" until [deviceState] changes or this throws.
+  /// The pill reads "Starting" until this settles or [deviceState] changes;
+  /// Play returns when it settles and the device is still stopped.
   final Future<void> Function()? onResume;
 
   /// Shows the Back/Home/Recent bar under the video.
@@ -313,10 +317,13 @@ class _DeviceStreamState extends State<DeviceStream> {
           widget.session.status,
           widget.session.closed,
           widget.session.lastError,
+          widget.session.controlOpen,
+          widget.session.videoSize,
         ]),
         builder: (context, _) {
           if (widget.deviceState == deviceStateStopped) {
             return DeviceStopped(
+              key: ObjectKey(widget.session),
               deviceState: widget.deviceState,
               labels: widget.labels,
               onResume: widget.onResume,
@@ -327,6 +334,10 @@ class _DeviceStreamState extends State<DeviceStream> {
           final unavailable = status is StreamUnavailable;
           final canControl =
               widget.hasControl && !unavailable && !widget.session.closed.value;
+          final navEnabled = _navEnabled(
+            canControl: canControl,
+            controlOpen: widget.session.controlOpen.value,
+          );
           final scope = StreamOverlayState(
             status: status,
             labels: widget.labels,
@@ -335,57 +346,197 @@ class _DeviceStreamState extends State<DeviceStream> {
           );
           return ColoredBox(
             color: t.background,
-            child: Column(
-              children: [
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      DeviceStreamView(
-                        session: widget.session,
-                        hasControl: canControl,
-                        autofocus: widget.autofocus,
-                        controller: controller,
-                      ),
-                      if (unavailable)
-                        widget.unavailableBuilder(context, scope)
-                      else if (status is! StreamConnected)
-                        widget.placeholderBuilder(context, scope),
-                      if (widget.showPublishControls &&
-                          (widget
-                                  .session
-                                  .publishCapabilities
-                                  ?.supportsMicrophone ??
-                              false))
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: StreamPublishPill(
-                              session: widget.session,
-                              labels: widget.labels,
-                            ),
-                          ),
+            child: _StreamStage(
+              fitted: status is StreamConnected,
+              frame: widget.session.videoSize.value ?? _defaultFrame,
+              video: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DeviceStreamView(
+                    session: widget.session,
+                    hasControl: canControl,
+                    autofocus: widget.autofocus,
+                    controller: controller,
+                  ),
+                  if (unavailable)
+                    widget.unavailableBuilder(context, scope)
+                  else if (status is! StreamConnected)
+                    widget.placeholderBuilder(context, scope),
+                  if (widget.showPublishControls &&
+                      (widget.session.publishCapabilities?.supportsMicrophone ??
+                          false))
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: StreamPublishPill(
+                          session: widget.session,
+                          labels: widget.labels,
                         ),
-                    ],
-                  ),
-                ),
-                if (widget.showNavigation)
-                  widget.navigationBuilder(
-                    context,
-                    StreamNavigationState(
-                      canControl: canControl,
-                      labels: widget.labels,
-                      onAction: (key) {
-                        if (canControl) controller.sendSystemKey(key);
-                      },
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
+              navigation: widget.showNavigation
+                  ? widget.navigationBuilder(
+                      context,
+                      StreamNavigationState(
+                        canControl: navEnabled,
+                        labels: widget.labels,
+                        onAction: (key) {
+                          if (navEnabled) controller.sendSystemKey(key);
+                        },
+                      ),
+                    )
+                  : null,
             ),
           );
         },
       ),
     );
+  }
+}
+
+// Navigation needs local control and an open control channel.
+bool _navEnabled({required bool canControl, required bool controlOpen}) =>
+    canControl && controlOpen;
+
+// Shape of a phone until the first frame size is known.
+const _defaultFrame = VideoSize(9, 20);
+
+/// Video and navigation. While [fitted] the video area is exactly the frame
+/// aspect-fitted into the width and the height left by the navigation row, and
+/// the row sits directly under it at the same width, centered. Otherwise the
+/// video fills the space above a full-width row.
+class _StreamStage
+    extends SlottedMultiChildRenderObjectWidget<_StageSlot, RenderBox> {
+  const _StreamStage({
+    required this.fitted,
+    required this.frame,
+    required this.video,
+    required this.navigation,
+  });
+
+  final bool fitted;
+  final VideoSize frame;
+  final Widget video;
+  final Widget? navigation;
+
+  @override
+  Iterable<_StageSlot> get slots => _StageSlot.values;
+
+  @override
+  Widget? childForSlot(_StageSlot slot) =>
+      slot == _StageSlot.video ? video : navigation;
+
+  @override
+  _RenderStreamStage createRenderObject(BuildContext context) =>
+      _RenderStreamStage(fitted, frame);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderStreamStage render) {
+    render
+      ..fitted = fitted
+      ..frame = frame;
+  }
+}
+
+enum _StageSlot { video, navigation }
+
+class _RenderStreamStage extends RenderBox
+    with SlottedContainerRenderObjectMixin<_StageSlot, RenderBox> {
+  _RenderStreamStage(this._fitted, this._frame);
+
+  bool _fitted;
+  VideoSize _frame;
+
+  set fitted(bool value) {
+    if (value == _fitted) return;
+    _fitted = value;
+    markNeedsLayout();
+  }
+
+  set frame(VideoSize value) {
+    if (value == _frame) return;
+    _frame = value;
+    markNeedsLayout();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    final video = childForSlot(_StageSlot.video)!;
+    final navigation = childForSlot(_StageSlot.navigation);
+    final navHeight = _measure(navigation);
+    final available = Size(size.width, math.max(0, size.height - navHeight));
+    final videoSize = _videoSize(available);
+    var navSize = Size.zero;
+    if (navigation != null) {
+      navigation.layout(
+        BoxConstraints.tightFor(width: videoSize.width),
+        parentUsesSize: true,
+      );
+      navSize = navigation.size;
+    }
+    video.layout(BoxConstraints.tight(videoSize));
+    final top = _fitted
+        ? (size.height - videoSize.height - navSize.height) / 2
+        : 0.0;
+    final left = (size.width - videoSize.width) / 2;
+    (video.parentData! as BoxParentData).offset = Offset(left, top);
+    (navigation?.parentData as BoxParentData?)?.offset = Offset(
+      left,
+      top + videoSize.height,
+    );
+  }
+
+  // The navigation slot's own height at full width is the height budget.
+  double _measure(RenderBox? navigation) {
+    if (navigation == null) return 0;
+    navigation.layout(
+      BoxConstraints(maxWidth: size.width),
+      parentUsesSize: true,
+    );
+    return navigation.size.height;
+  }
+
+  Size _videoSize(Size available) {
+    if (!_fitted) return available;
+    return InputGeometry(
+      available,
+      _frame.width,
+      _frame.height,
+      rotation: _frame.rotation,
+    ).rect.size;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      context.paintChild(
+        child,
+        (child.parentData! as BoxParentData).offset + offset,
+      );
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in children.toList().reversed) {
+      final offset = (child.parentData! as BoxParentData).offset;
+      final hit = result.addWithPaintOffset(
+        offset: offset,
+        position: position,
+        hitTest: (result, transformed) =>
+            child.hitTest(result, position: transformed),
+      );
+      if (hit) return true;
+    }
+    return false;
   }
 }

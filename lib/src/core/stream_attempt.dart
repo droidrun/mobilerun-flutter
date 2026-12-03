@@ -29,6 +29,7 @@ final class StreamAttemptEvents {
     required this.socketAllocated,
     required this.connected,
     required this.controlReady,
+    required this.controlOpen,
     required this.disconnected,
     required this.failed,
     required this.videoStream,
@@ -42,6 +43,9 @@ final class StreamAttemptEvents {
 
   /// The control channel can now accept queued requests.
   final void Function() controlReady;
+
+  /// The control channel opened (true) or left the open state (false).
+  final void Function(bool open) controlOpen;
 
   /// One-second sample, null on a disconnect.
   final void Function(StreamStats? stats) stats;
@@ -420,6 +424,8 @@ final class StreamAttempt {
       )
       ..add(
         peer.control.states.listen((state) {
+          if (!live) return;
+          events.controlOpen(state == ChannelState.open);
           if (state == ChannelState.open) {
             _requestFrames();
             events.controlReady();

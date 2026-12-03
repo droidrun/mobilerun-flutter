@@ -24,7 +24,7 @@ class DeviceStopped extends StatefulWidget {
     required this.showResumeButton,
   });
 
-  /// Current API state; a change ends the "Starting" phase.
+  /// Current API state; a change ends the "Starting" phase, as does a settled resume.
   final String? deviceState;
 
   /// Localized strings.
@@ -56,8 +56,10 @@ class _DeviceStoppedState extends State<DeviceStopped> {
     try {
       await onResume();
     } catch (_) {
-      if (mounted) setState(() => _resuming = false);
+      // A failed resume settles like a finished one: Play returns.
     }
+    // The owner keys this view to its target: a settle for another one finds it unmounted.
+    if (mounted) setState(() => _resuming = false);
   }
 
   @override

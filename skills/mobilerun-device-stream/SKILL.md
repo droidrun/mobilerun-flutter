@@ -176,7 +176,8 @@ the URL. Late results after timeout or close do not open sockets.
 `true`). With `deviceState: 'stopped'` it shows a black "Device stopped" screen
 instead of video, sends no input and hides navigation. With `onResume` and
 `showResumeButton` it also shows a Play button; a tap calls `onResume` once and
-shows "Starting" until `deviceState` changes or `onResume` throws. After the device
+shows "Starting" until `onResume` settles or `deviceState` changes (Play returns if the
+device is still stopped). After the device
 leaves `stopped`, call the session's `retry()` when its status is unavailable, or start
 a fresh session; do not start a session while the device is stopped. The widget
 never closes the session. `showNavigation: false` hides the Back/Home/Recent row.

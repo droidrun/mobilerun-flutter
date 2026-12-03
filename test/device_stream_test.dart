@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show MediaStream, RTCVideoView;
 import 'package:mobilerun_flutter/mobilerun_flutter.dart';
+import 'package:mobilerun_flutter/src/core/stream_transports.dart'
+    show ChannelState, VideoStats;
 import 'package:mobilerun_flutter/src/protocol/control_messages.dart';
 import 'package:mobilerun_flutter/src/webrtc/webrtc_initializer.dart';
 
@@ -342,8 +344,61 @@ void main() {
     expect(find.text('Device stopped'), findsNothing);
     pending.complete();
     await tester.pump();
+    await tester.pump();
     expect(calls, 1);
+    expect(find.bySemanticsLabel('Resume device'), findsOneWidget);
+    expect(find.text('Device stopped'), findsOneWidget);
+    expect(find.text('Starting'), findsNothing);
+  });
+
+  testWidgets('a settle for an earlier target is ignored', (tester) async {
+    final h = Harness();
+    final other = Harness();
+    final pending = Completer<void>();
+    final session = ValueNotifier(h.session);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await closeSession(tester, h.session);
+      await closeSession(tester, other.session);
+      session.dispose();
+    });
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          width: 400,
+          height: 500,
+          child: ValueListenableBuilder<DeviceStreamSession>(
+            valueListenable: session,
+            builder: (_, value, _) => DeviceStream(
+              session: value,
+              deviceState: 'stopped',
+              onResume: () {
+                calls++;
+                return value == h.session
+                    ? pending.future
+                    : Completer<void>().future;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('Resume device'));
+    await tester.pump();
+    session.value = other.session;
+    await tester.pump();
+    // The new target starts at Play, and the old resume settling changes nothing.
+    expect(find.bySemanticsLabel('Resume device'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Resume device'));
+    await tester.pump();
     expect(find.text('Starting'), findsOneWidget);
+    pending.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(calls, 2);
+    expect(find.text('Starting'), findsOneWidget);
+    expect(find.bySemanticsLabel('Resume device'), findsNothing);
   });
 
   testWidgets('a failing onResume brings Play back and can run again', (
@@ -460,6 +515,223 @@ void main() {
     ]);
   });
 
+  // ---- phone box and channel gate -----------------------------------------
+
+  Future<void> mountSized(
+    WidgetTester tester,
+    Harness h, {
+    required double width,
+    required double height,
+    StreamNavigationBuilder navigation = defaultStreamNavigation,
+  }) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: DeviceStream(
+              session: h.session,
+              navigationBuilder: navigation,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(pump);
+    await tester.pump();
+  }
+
+  Future<void> connectWithFrame(
+    WidgetTester tester,
+    Harness h,
+    int width,
+    int height,
+  ) async {
+    await tester.runAsync(h.connect);
+    await tester.runAsync(() async {
+      h.peer.stats = VideoStats(width: width, height: height, framesDecoded: 1);
+      h.peer.emitVideo(_Video());
+      await pump();
+    });
+  }
+
+  Future<void> disposeSessions(
+    WidgetTester tester,
+    List<Harness> sessions,
+  ) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      for (final h in sessions) {
+        await closeSession(tester, h.session);
+      }
+    });
+  }
+
+  testWidgets(
+    'a 360x800 frame in a wide container is a phone box with the row',
+    (tester) async {
+      final h = Harness();
+      await disposeSessions(tester, [h]);
+      await connectWithFrame(tester, h, 360, 800);
+      await mountSized(tester, h, width: 1000, height: 856);
+      final video = find.byType(DeviceStreamView);
+      final bar = find.byType(StreamNavigationBar);
+      expect(
+        tester.getSize(video).width / tester.getSize(video).height,
+        closeTo(.45, .001),
+      );
+      expect(tester.getSize(video).height, closeTo(800, 1));
+      expect(
+        tester.getSize(bar).width,
+        closeTo(tester.getSize(video).width, .01),
+      );
+      expect(
+        tester.getTopLeft(bar).dy,
+        closeTo(tester.getBottomLeft(video).dy, .01),
+      );
+      expect(
+        tester.getTopLeft(bar).dx,
+        closeTo(tester.getTopLeft(video).dx, .01),
+      );
+      expect(tester.getCenter(video).dx, closeTo(600, .01));
+    },
+  );
+
+  testWidgets('a 16:9 frame is width limited and the row sits under it', (
+    tester,
+  ) async {
+    final h = Harness();
+    await disposeSessions(tester, [h]);
+    await connectWithFrame(tester, h, 1920, 1080);
+    await mountSized(tester, h, width: 1000, height: 800);
+    final video = find.byType(DeviceStreamView);
+    final bar = find.byType(StreamNavigationBar);
+    expect(tester.getSize(video).width, closeTo(1000, 1));
+    expect(tester.getSize(video).height, closeTo(562.5, 1));
+    expect(
+      tester.getTopLeft(bar).dy,
+      closeTo(tester.getBottomLeft(video).dy, .01),
+    );
+    expect(tester.getSize(bar).width, closeTo(1000, 1));
+  });
+
+  testWidgets('the height budget is the navigation slot, empty means none', (
+    tester,
+  ) async {
+    final h = Harness();
+    await disposeSessions(tester, [h]);
+    await connectWithFrame(tester, h, 360, 800);
+    await mountSized(
+      tester,
+      h,
+      width: 1000,
+      height: 800,
+      navigation: (_, _) => const SizedBox(height: 100, child: Text('tall')),
+    );
+    final video = find.byType(DeviceStreamView);
+    expect(tester.getSize(video).height, closeTo(700, 1));
+    expect(tester.getSize(find.text('tall')).height, closeTo(100, .01));
+    await mountSized(
+      tester,
+      h,
+      width: 1000,
+      height: 800,
+      navigation: (_, _) => const SizedBox.shrink(),
+    );
+    expect(
+      tester.getSize(find.byType(DeviceStreamView)).height,
+      closeTo(800, 1),
+    );
+  });
+
+  testWidgets('a new target without a frame size is 9/20 until known', (
+    tester,
+  ) async {
+    final h = Harness();
+    final next = Harness();
+    await disposeSessions(tester, [h, next]);
+    await connectWithFrame(tester, h, 1920, 1080);
+    await mountSized(tester, h, width: 1000, height: 856);
+    expect(
+      tester.getSize(find.byType(DeviceStreamView)).width,
+      closeTo(1000, 1),
+    );
+    await tester.runAsync(next.connect);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 1000,
+            height: 856,
+            child: DeviceStream(session: next.session),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(pump);
+    await tester.pump();
+    final size = tester.getSize(find.byType(DeviceStreamView));
+    expect(size.width / size.height, closeTo(9 / 20, .001));
+  });
+
+  testWidgets('navigation follows the control channel, late events do not', (
+    tester,
+  ) async {
+    final h = Harness();
+    await disposeSessions(tester, [h]);
+    await tester.runAsync(h.connect);
+    await mount(tester, h);
+    bool enabled() => tester
+        .widget<StreamNavigationBar>(find.byType(StreamNavigationBar))
+        .state
+        .canControl;
+    expect(enabled(), isTrue);
+    final first = h.peer;
+    first.controlChannel.setState(ChannelState.closed);
+    await tester.pump();
+    expect(enabled(), isFalse);
+    first.controlChannel.setState(ChannelState.open);
+    await tester.pump();
+    expect(enabled(), isTrue);
+    // A new attempt retires the first peer; its late open must not count.
+    // Teardown of the first peer is still running when its late event arrives.
+    final gate = first.closeGate = Completer<void>();
+    h.connector.failWith = StateError('offline');
+    h.ws.serverClose();
+    await tester.runAsync(pump);
+    await tester.pump();
+    expect(enabled(), isFalse);
+    first.controlChannel.setState(ChannelState.open);
+    await tester.pump();
+    expect(enabled(), isFalse);
+    gate.complete();
+    await tester.runAsync(pump);
+  });
+
+  testWidgets('a late open after close leaves navigation disabled', (
+    tester,
+  ) async {
+    final h = Harness();
+    await tester.runAsync(h.connect);
+    await mount(tester, h);
+    bool enabled() => tester
+        .widget<StreamNavigationBar>(find.byType(StreamNavigationBar))
+        .state
+        .canControl;
+    expect(enabled(), isTrue);
+    final peer = h.peer;
+    unawaited(h.session.close());
+    peer.controlChannel.setState(ChannelState.open);
+    await tester.pump();
+    expect(enabled(), isFalse);
+    expect(h.session.controlOpen.value, isFalse);
+    await tester.runAsync(pump);
+  });
+
   testWidgets(
     'display-only keeps video and blocks view, navigation and controller input',
     (tester) async {
@@ -571,7 +843,7 @@ void main() {
       expect(find.text('custom placeholder'), findsOneWidget);
       expect(overlay!.labels, const StreamLabels());
       expect(overlay!.status, const StreamConnecting());
-      expect(nav!.canControl, isTrue);
+      expect(nav!.canControl, isFalse);
       await exhaust(tester, h);
       expect(find.text('custom retry'), findsOneWidget);
       expect(nav!.canControl, isFalse);
@@ -579,7 +851,7 @@ void main() {
       await tester.runAsync(pump);
       await tester.pump();
       expect(find.text('custom retry'), findsNothing);
-      expect(nav!.canControl, isTrue);
+      expect(nav!.canControl, isFalse);
     },
   );
 

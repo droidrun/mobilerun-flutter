@@ -29,12 +29,15 @@ DeviceStream(
 Connecting and reconnecting show a corner spinner and label; reconnect attempts
 use `reconnectingAttempt` after the first failure. A connected stream shows the
 video. Unavailable shows a message and Retry, calling `session.retry()`. Local
-input and navigation share `hasControl && status is! StreamUnavailable`.
-Display-only mode keeps video visible. Navigation sends explicit Back/Home/Recent
+input shares `hasControl && status is! StreamUnavailable`; navigation also needs
+the control data channel to be open. Display-only mode keeps video visible. Navigation sends explicit Back/Home/Recent
 DOWN/UP pairs (4/3/187); it never handles host back implicitly.
 
 The navigation row is a dark bar of three round Back/Home/Recent buttons
 (fixed colours, independent of `StreamTheme`). `showNavigation: false` omits it.
+While streaming, the video area is exactly the fitted frame (9/20 until the first
+frame size is known) and the row sits directly under it at the same width,
+centered; the navigation slot's measured height is subtracted first.
 
 ### Stopped devices
 
@@ -43,8 +46,9 @@ shows a black screen instead of video, overlays, publish controls and
 navigation, sends no input, and shows a dark "Device stopped" pill with a power
 icon at the bottom left. With an `onResume` callback and `showResumeButton`
 (default `true`) it also shows a white round Play button; tapping it calls
-`onResume` once and the pill reads "Starting" until `deviceState` changes or
-`onResume` throws. The labels are `resume`, `stopped` and `starting`. The
+`onResume` once and the pill reads "Starting" until `onResume` settles
+(returns or throws) or `deviceState` changes; if the device is still `stopped`,
+Play returns. The labels are `resume`, `stopped` and `starting`. The
 session stays yours: the widget never closes it.
 
 After the device leaves `stopped`, call `session.retry()` when its status is
