@@ -57,19 +57,25 @@ await session.close();
 
 ## Credentials and app lifecycle
 
-Pass your existing backend call directly as the session's provider. The static
-`token` example below uses a **device token (legacy)** (deprecated) and reuses the same token on every
-reconnect; use the [token provider](stream-tokens.md) for single-use stream tokens:
+Pass your existing backend call directly as the session's provider. It returns the stream
+URL and a `tokenProvider` that asks your authenticated backend for a freshly minted identity
+stream key on every new connection, including reconnects. The app never stores or reuses a key;
+see [stream tokens](stream-tokens.md) for the backend mint call:
 
 ```dart
 final session = DeviceStreamSession(
   credentials: () async {
     final device = await backend.fetchDevice();
     if (device.streamUrl == null) return null;
-    return StreamCredentials(url: device.streamUrl!, token: device.streamToken);
+    return StreamCredentials(
+      url: device.streamUrl!,
+      tokenProvider: () => backend.mintStreamKey(device.id),
+    );
   },
 )..start();
 ```
+
+A static `token` still works for a pasted or runtime-file token, but a reconnect reuses it.
 
 The session owns credentials discovery. Before the first target, null, throwing
 and timed-out provider calls poll again after 3,000 ms without consuming the
