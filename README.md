@@ -21,7 +21,7 @@
 ·
 <a href="https://cloud.mobilerun.ai">☁️ Mobilerun Cloud</a>
 
-![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)
 ![Platforms](https://img.shields.io/badge/Android-24%2B%20%7C%20iOS%2013%2B-blue.svg)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
 [![Discord](https://img.shields.io/discord/1360219330318696488?color=white&label=Discord&logo=discord&logoColor=white)](https://discord.gg/ZZbKEZZkwK)
@@ -44,7 +44,7 @@ Or add it to your app's `pubspec.yaml` by hand:
 dependencies:
   flutter:
     sdk: flutter
-  mobilerun_flutter: ^0.1.0
+  mobilerun_flutter: ^0.2.0
 ```
 
 Run `flutter pub get`, then import `package:mobilerun_flutter/mobilerun_flutter.dart`.

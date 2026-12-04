@@ -1,6 +1,6 @@
 name: mobilerun_flutter
 description: Flutter package for embedding Mobilerun device streaming, remote input and task approvals.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/droidrun/mobilerun-flutter
 issue_tracker: https://github.com/droidrun/mobilerun-flutter/issues
 topics:
