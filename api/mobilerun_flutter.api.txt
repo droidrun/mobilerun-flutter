@@ -32,14 +32,18 @@ class DeviceStream extends StatefulWidget
   final Stream<bool>? connectivity
   final DeviceStreamController? controller
   State<DeviceStream> createState()
+  final String? deviceState
   final bool hasControl
   final StreamLabels labels
   final StreamNavigationBuilder navigationBuilder
-  const DeviceStream({Key? key, required DeviceStreamSession session, bool hasControl = true, bool showPublishControls = true, bool autofocus = false, StreamLabels labels = const StreamLabels(), DeviceStreamController? controller, StreamOverlayBuilder placeholderBuilder = defaultStreamPlaceholder, StreamOverlayBuilder unavailableBuilder = defaultStreamUnavailable, StreamNavigationBuilder navigationBuilder = defaultStreamNavigation, Stream<bool>? connectivity, bool observeLifecycle = true})
+  const DeviceStream({Key? key, required DeviceStreamSession session, bool hasControl = true, bool showPublishControls = true, bool autofocus = false, StreamLabels labels = const StreamLabels(), DeviceStreamController? controller, StreamOverlayBuilder placeholderBuilder = defaultStreamPlaceholder, StreamOverlayBuilder unavailableBuilder = defaultStreamUnavailable, StreamNavigationBuilder navigationBuilder = defaultStreamNavigation, Stream<bool>? connectivity, bool observeLifecycle = true, String? deviceState, Future<void> Function()? onResume, bool showNavigation = true, bool showResumeButton = true})
   final bool observeLifecycle
+  final Future<void> Function()? onResume
   final StreamOverlayBuilder placeholderBuilder
   final DeviceStreamSession session
+  final bool showNavigation
   final bool showPublishControls
+  final bool showResumeButton
   final StreamOverlayBuilder unavailableBuilder
 
 final class DeviceStreamController
@@ -209,12 +213,12 @@ final class StreamLabels
   final String back
   final String camera
   final String connecting
-  StreamLabels copyWith({String? connecting, String? reconnecting, String? disconnected, String? reconnectingAttempt, String? unavailable, String? retry, String? back, String? home, String? recent, String? microphone, String? camera, String? stopMicrophone, String? stopCamera, String? publishStarting, String? publishPermissionDenied, String? publishNotAllowed, String? publishFailed})
+  StreamLabels copyWith({String? connecting, String? reconnecting, String? disconnected, String? reconnectingAttempt, String? unavailable, String? retry, String? back, String? home, String? recent, String? microphone, String? camera, String? stopMicrophone, String? stopCamera, String? publishStarting, String? publishPermissionDenied, String? publishNotAllowed, String? publishFailed, String? resume, String? stopped, String? starting})
   final String disconnected
   int get hashCode
   final String home
   final String microphone
-  const StreamLabels({String connecting = 'connecting', String reconnecting = 'reconnecting', String disconnected = 'disconnected', String reconnectingAttempt = 'reconnecting ({attempt}/{max})', String unavailable = 'device stream unavailable', String retry = 'Retry', String back = 'Back', String home = 'Home', String recent = 'Recent', String microphone = 'Microphone', String camera = 'Camera', String stopMicrophone = 'Stop microphone', String stopCamera = 'Stop camera', String publishStarting = 'Starting inputs', String publishPermissionDenied = 'Microphone or camera permission denied', String publishNotAllowed = 'Publishing is not allowed', String publishFailed = 'Could not publish inputs'})
+  const StreamLabels({String connecting = 'connecting', String reconnecting = 'reconnecting', String disconnected = 'disconnected', String reconnectingAttempt = 'reconnecting ({attempt}/{max})', String unavailable = 'device stream unavailable', String retry = 'Retry', String back = 'Back', String home = 'Home', String recent = 'Recent', String microphone = 'Microphone', String camera = 'Camera', String stopMicrophone = 'Stop microphone', String stopCamera = 'Stop camera', String publishStarting = 'Starting inputs', String publishPermissionDenied = 'Microphone or camera permission denied', String publishNotAllowed = 'Publishing is not allowed', String publishFailed = 'Could not publish inputs', String resume = 'Resume device', String stopped = 'Device stopped', String starting = 'Starting'})
   final String publishFailed
   final String publishNotAllowed
   final String publishPermissionDenied
@@ -222,9 +226,12 @@ final class StreamLabels
   final String recent
   final String reconnecting
   final String reconnectingAttempt
+  final String resume
   final String retry
+  final String starting
   final String stopCamera
   final String stopMicrophone
+  final String stopped
   final String unavailable
 
 final class StreamLifecycle

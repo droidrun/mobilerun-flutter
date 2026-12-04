@@ -167,6 +167,16 @@ void main() {
     );
   });
 
+  test('stopped labels default, copy and compare', () {
+    const labels = StreamLabels();
+    expect(labels.resume, 'Resume device');
+    expect(labels.stopped, 'Device stopped');
+    expect(labels.starting, 'Starting');
+    expect(labels.copyWith(resume: 'x').resume, 'x');
+    expect(labels.copyWith(stopped: 'x'), isNot(labels));
+    expect(labels.copyWith(starting: 'x').hashCode, isNot(labels.hashCode));
+  });
+
   testWidgets('default buttons and cards use radii 6 and 12', (tester) async {
     await tester.pumpWidget(
       host(TaskApprovalCard(approval: approval, onDecide: (_) {})),

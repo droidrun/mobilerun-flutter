@@ -64,7 +64,7 @@ in `android/app/src/main/AndroidManifest.xml`, including release builds. Set
 <strong>In this package</strong>
 <ul>
 <li><code>DeviceStreamSession</code> — connection, recovery and screenshots.</li>
-<li><code>DeviceStream</code> — video with status overlays and navigation.</li>
+<li><code>DeviceStream</code> — video with status overlays and navigation; pass <code>deviceState</code>, <code>onResume</code>, <code>showNavigation</code> and <code>showResumeButton</code> for stopped devices.</li>
 <li><code>DeviceStreamView</code> — video and input for your own UI.</li>
 <li><code>DeviceStreamController</code> — keyboard and system-key controls.</li>
 <li><code>StreamCredentials</code> — stream target and token provider.</li>

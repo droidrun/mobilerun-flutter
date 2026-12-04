@@ -169,11 +169,24 @@ Allow bounded SDK backoff; avoid adding an automatic retry loop around it.
 A failed token provider never falls back to a static token or a token embedded in
 the URL. Late results after timeout or close do not open sockets.
 
+## Stopped devices and navigation
+
+`DeviceStream` takes `deviceState` (the API state string), `onResume`
+(`Future<void> Function()?`), `showNavigation` and `showResumeButton` (both default
+`true`). With `deviceState: 'stopped'` it shows a black "Device stopped" screen
+instead of video, sends no input and hides navigation. With `onResume` and
+`showResumeButton` it also shows a Play button; a tap calls `onResume` once and
+shows "Starting" until `onResume` settles or `deviceState` changes (Play returns if the
+device is still stopped). After the device
+leaves `stopped`, call the session's `retry()` when its status is unavailable, or start
+a fresh session; do not start a session while the device is stopped. The widget
+never closes the session. `showNavigation: false` hides the Back/Home/Recent row.
+
 ## Labels and theming
 
 `DeviceStream.labels` takes `StreamLabels` with English defaults. Override
 `connecting`, `reconnecting`, `disconnected`, `reconnectingAttempt`, `unavailable`,
-`retry`, `back`, `home` and `recent`. Preserve `{attempt}` and `{max}` in
+`retry`, `back`, `home`, `recent`, `resume`, `stopped` and `starting`. Preserve `{attempt}` and `{max}` in
 `reconnectingAttempt` templates. `disconnected` labels recovery after an open
 session dropped.
 

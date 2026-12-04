@@ -113,6 +113,7 @@ final class DeviceStreamSession {
   );
   late final _ObservedStats _stats;
   final ValueNotifier<VideoSize?> _videoSize = ValueNotifier(null);
+  final ValueNotifier<bool> _controlOpen = ValueNotifier(false);
   final ValueNotifier<StreamError?> _lastError = ValueNotifier(null);
   final ValueNotifier<MediaStream?> _videoStream = ValueNotifier(null);
 
@@ -142,6 +143,11 @@ final class DeviceStreamSession {
   /// Whether this session has been closed, for the SDK views.
   @internal
   ValueListenable<bool> get closed => _closedState;
+
+  /// Whether the live attempt's control data channel is open, for the SDK views.
+  /// False without a live attempt, after close and on events of retired attempts.
+  @internal
+  ValueListenable<bool> get controlOpen => _controlOpen;
 
   /// Publication support supplied at session creation. It grants no permission.
   DevicePublishCapabilities? get publishCapabilities =>
@@ -360,6 +366,7 @@ final class DeviceStreamSession {
 
   void _clearVideo() {
     _videoRotation = 0;
+    _controlOpen.value = false;
     _stats.value = null;
     _videoStream.value = null;
     _videoSize.value = null;
@@ -542,6 +549,9 @@ final class DeviceStreamSession {
       events: StreamAttemptEvents(
         socketAllocated: _controller.attemptMounted,
         controlReady: _flushUrl,
+        controlOpen: (open) {
+          if (!_closed) _controlOpen.value = open;
+        },
         stats: (sample) =>
             _stats.value = _status.value is StreamConnected ? sample : null,
         connected: _controller.handleConnected,
