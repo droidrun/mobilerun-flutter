@@ -18,16 +18,13 @@ final class StreamCredentials {
   /// The signalling WebSocket URL (`wss://...`), without the token.
   final String url;
 
-  /// **Device token (legacy):** deprecated; use [tokenProvider]. Until the
-  /// legacy token
-  /// hard cut, a reconnect reuses this same token, so a single-use stream
-  /// token fails on
-  /// the second connect. A session logs one warning when it uses this path.
+  /// Static token, deprecated; use [tokenProvider]. A reconnect reuses this
+  /// same token, so a single-use stream token fails on the second connect.
+  /// A session logs one warning when it uses this path.
   /// [tokenProvider] wins when both are given.
   ///
-  /// The device token (legacy). It is sent as the `token` query parameter;
-  /// a null or empty
-  /// token sends the URL unchanged.
+  /// It is sent as the `token` query parameter; a null or empty token sends
+  /// the URL unchanged.
   final String? token;
 
   /// Called once per new socket. Failure, blank output or timeout never falls

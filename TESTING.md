@@ -39,7 +39,7 @@ port mapping, removed during cleanup; the helper still binds only `127.0.0.1`.
 The helper rejects foreign Host headers and all Origin or Sec-Fetch-Site headers (403/no-store).
 
 The manual form and old `{"streamUrl":"wss://…","streamToken":"…"}` file remain
-**device token (legacy) diagnostics**. The token entry is obscured. This static path reuses its token;
+static-token diagnostics. The token entry is obscured. This static path reuses its token;
 a pasted single-use stream token cannot reconnect. E2E/benchmark launch formats remain static.
 
 Provider callbacks must be non-blocking (offload blocking/CPU work with `compute` or

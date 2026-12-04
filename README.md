@@ -152,8 +152,8 @@ DeviceStream(
 `isFinal` is true when the SDK stopped retrying, including a failed attempt waiting offline.
 
 **Credential modes.** `tokenProvider` is the recommended path: one fresh stream token per
-connection. The static `StreamCredentials.token` is a **device token (legacy)**, deprecated until its
-hard cut. It is an explicit exception: a reconnect **reuses the same static token**
+connection. The static `StreamCredentials.token` is deprecated and kept for runtime-file compatibility.
+It is an explicit exception: a reconnect **reuses the same static token**
 (the SDK logs one deprecation warning per session). That works for a long-lived
 token, but a single-use stream token is rejected on the second connect, so single-use
 stream tokens need `tokenProvider`.
@@ -188,7 +188,7 @@ Coding agents: use the [device stream integration skill](skills/mobilerun-device
 
 | Guide | Covers |
 | --- | --- |
-| [Stream tokens](doc/stream-tokens.md) | Single-use stream tokens, deadlines, retries, `onError` reasons and legacy credentials. |
+| [Stream tokens](doc/stream-tokens.md) | Single-use stream tokens, deadlines, retries, `onError` reasons and static-token compatibility. |
 | [Video and input](doc/video-and-input.md) | Touch, keyboard, host back, URLs and screenshots. |
 | [Default UI](doc/default-ui.md) | Navigation, overlays, custom builders, themes and labels. |
 | [Task approvals](doc/task-approvals.md) | Backend callbacks, polling, decisions and card customization. |

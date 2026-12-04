@@ -211,7 +211,7 @@ The built-in stream UI displays no logo or product name.
 - Never log, persist, or share stream tokens or token-bearing URLs. Protect your
   mint endpoint with your app's authentication and device authorization.
 - `StreamCredentials.token` is a deprecated static-token exception for existing
-  integrations until retirement. It reuses the same token on reconnect, so a
+  integrations kept for runtime-file compatibility. It reuses the same token on reconnect, so a
   single-use key fails on its second connect. Always use `tokenProvider` for new
   integrations; it wins if both fields are supplied.
 
